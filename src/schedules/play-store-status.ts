@@ -12,6 +12,7 @@ import {
   newPlayRunId,
   recordPlayObservation,
 } from "../utils/playStore";
+import { removeLiveReviewVersions } from "../utils/storeReview";
 
 /**
  * Reads each pending app's live version from its Google Play listing with
@@ -236,6 +237,8 @@ const saveVersion = async (
       },
     },
   );
+
+  await removeLiveReviewVersions(host, "android", version);
 
   // Only complete the deployment request when the live version is the
   // release AppZap is pushing to all hosts.

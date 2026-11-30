@@ -22,6 +22,7 @@ export const Collections = {
   IOS_REVIEW_APPS: "wliosreviewapps",
   MACHINE_HEALTH: "wlmachinehealth",
   PLAY_VERSION_OBSERVATIONS: "wlplayversionobservations",
+  STORE_REVIEW_EVENTS: "wlstorereviewevents",
 } as const;
 
 export const Platform = {
@@ -133,7 +134,6 @@ export interface IAndroidDeploymentDetails {
   bundleId: string;
   versionName: string;
   buildNumber: number;
-  isUnderReview: boolean;
   lastDeploymentDetails: {
     versionName: string;
     buildNumber: number;
@@ -154,7 +154,6 @@ export interface IIosDeploymentDetails {
   appleId: string;
   versionName: string;
   buildNumber: number;
-  isUnderReview: boolean;
   lastDeploymentDetails: {
     versionName: string;
     buildNumber: number;
@@ -250,6 +249,13 @@ export interface IMetaData {
   isPreReqCompleted?: boolean;
 }
 
+export type StoreReviewPlatform = "ios" | "android";
+
+export interface IStoreReviewVersions {
+  ios: string[];
+  android: string[];
+}
+
 export interface ICustomHost {
   creator: ObjectId; // ! PopulatedDoc<UserDocument>;
   aliasCreator: ObjectId; // ! PopulatedDoc<UserDocument>;
@@ -298,6 +304,8 @@ export interface ICustomHost {
   pwaManifest?: object;
   sku?: string;
   isIAPEnabled?: boolean;
+  /** native versions ("x.y.z") in store review, see utils/storeReview */
+  storeReviewVersions?: IStoreReviewVersions;
 
   autoWhiteLable: boolean;
   isWhitelbleLive: boolean;
@@ -852,4 +860,18 @@ export interface IPlayVersionObservation {
   control?: boolean;
   durationMs: number;
   checkedAt: Date;
+}
+
+/** audit trail of customhosts.storeReviewVersions changes (utils/storeReview) */
+export interface IStoreReviewEvent {
+  host: ObjectId;
+  platform: StoreReviewPlatform;
+  version: string;
+  action: "add" | "remove";
+  /** dashboard: by an admin user; scraper: the store showed it live */
+  source: "dashboard" | "scraper";
+  by?: ObjectId | null;
+  /** scraper removals: the live store version that covered it */
+  liveVersion?: string;
+  at: Date;
 }

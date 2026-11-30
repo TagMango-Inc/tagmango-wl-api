@@ -3,6 +3,7 @@ import { WithId } from "mongodb";
 import Mongo from "../database";
 import { IMetaData, IPlayVersionObservation } from "../types/database";
 import { getEnterpriseHosts } from "./enterpriseHostsCache";
+import { sweepStoreReviewVersions } from "./storeReview";
 
 /** Helpers for the Play Store status cron (src/schedules/play-store-status.ts). */
 
@@ -15,12 +16,20 @@ export const getTargetPlayVersion = async (): Promise<string | null> => {
 /**
  * Non-suspended enterprise hosts that have a Play Store link and a bundle id,
  * and whose Play Store version hasn't yet caught up to the target. When the
- * target is unknown, hosts that have never been scraped.
+ * target is unknown, hosts that have never been scraped. Hosts with an
+ * Android version still in store review are always included, so the flag is
+ * cleared when that version goes live (see utils/storeReview).
  */
 export const findPlayStoreCandidates = async (
   target: string | null,
 ): Promise<WithId<IMetaData>[]> => {
   const { activeIds } = await getEnterpriseHosts();
+  const inReviewHosts = await sweepStoreReviewVersions("android").catch(
+    (error) => {
+      console.error("store-review: android sweep failed:", error.message);
+      return [];
+    },
+  );
   const hostsWithPlayStoreLink = await Mongo.customhost
     .find(
       {
@@ -35,18 +44,25 @@ export const findPlayStoreCandidates = async (
     .find({
       host: { $in: hostsWithPlayStoreLink.map((h) => h._id) },
       "androidDeploymentDetails.bundleId": { $type: "string", $ne: "" },
-      ...(target
-        ? { "androidDeploymentDetails.playStore.versionName": { $ne: target } }
-        : {
-            $or: [
+      $or: [
+        ...(target
+          ? [
+              {
+                "androidDeploymentDetails.playStore.versionName": {
+                  $ne: target,
+                },
+              },
+            ]
+          : [
               {
                 "androidDeploymentDetails.playStore.versionName": {
                   $exists: false,
                 },
               },
               { "androidDeploymentDetails.playStore.versionName": "" },
-            ],
-          }),
+            ]),
+        { host: { $in: inReviewHosts } },
+      ],
     })
     .toArray();
 };

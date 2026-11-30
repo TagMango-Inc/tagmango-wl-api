@@ -21,6 +21,7 @@ import {
   IMangoRoom,
   IMetaData,
   IPlayVersionObservation,
+  IStoreReviewEvent,
   IPost,
   IRedeployment,
   ISubscription,
@@ -56,6 +57,7 @@ abstract class Mongo {
   public static ios_review_apps: Collection<IIosReviewApp>;
   public static machine_health: Collection<IMachineHealthSample>;
   public static play_version_observations: Collection<IPlayVersionObservation>;
+  public static store_review_events: Collection<IStoreReviewEvent>;
 
   public static async connect(): Promise<void> {
     try {
@@ -116,6 +118,9 @@ abstract class Mongo {
         this.db.collection<IPlayVersionObservation>(
           Collections.PLAY_VERSION_OBSERVATIONS,
         );
+      this.store_review_events = this.db.collection<IStoreReviewEvent>(
+        Collections.STORE_REVIEW_EVENTS,
+      );
 
       // fire-and-forget: index creation must never block or crash startup
       ensureIndexes(this.db).catch((err) =>

@@ -105,6 +105,12 @@ const OWNED_INDEXES: {
     name: "checkedAt_1_ttl",
     expireAfterSeconds: 60 * 24 * 3600,
   },
+  // store review flag history: when each flagged version was added
+  {
+    collection: Collections.STORE_REVIEW_EVENTS,
+    keys: { host: 1, platform: 1, version: 1, at: -1 },
+    name: "host_1_platform_1_version_1_at_-1",
+  },
 ];
 
 // For visibility in logs only — created by the main app, not here.

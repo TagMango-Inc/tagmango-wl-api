@@ -103,7 +103,6 @@ const createMetadata = factory.createHandlers(async (c) => {
           versionName: "",
           buildNumber: 400,
         },
-        isUnderReview: false,
       },
       androidDeploymentDetails: {
         bundleId: `com.tagmango.${formattedName}`,
@@ -111,7 +110,6 @@ const createMetadata = factory.createHandlers(async (c) => {
           versionName: "",
           buildNumber: 450,
         },
-        isUnderReview: false,
       },
       androidStoreSettings: {
         title: appName,
@@ -546,7 +544,6 @@ const updateBuildMetadataIosSettings = factory.createHandlers(
               body.versionName,
             "iosDeploymentDetails.lastDeploymentDetails.buildNumber":
               body.buildNumber,
-            "iosDeploymentDetails.isUnderReview": body.isUnderReview,
             "iosDeploymentDetails.appleId": body.appleId,
           },
         },

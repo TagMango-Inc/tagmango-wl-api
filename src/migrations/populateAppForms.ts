@@ -193,7 +193,6 @@ export const populateAppForms = async () => {
             versionName: "3.0.7",
             buildNumber: 450,
           },
-          isUnderReview: false,
         },
         androidDeploymentDetails: {
           bundleId: ``,
@@ -201,7 +200,6 @@ export const populateAppForms = async () => {
             versionName: "3.0.7",
             buildNumber: 450,
           },
-          isUnderReview: false,
         },
         androidStoreSettings: {
           title: "",

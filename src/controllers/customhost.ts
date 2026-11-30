@@ -46,6 +46,7 @@ const CUSTOM_HOST_FIELDS = {
   routingConfig: 1,
   iapMangoes: 1,
   isCommunityFeatureActive: 1,
+  storeReviewVersions: 1,
 } as const;
 /**
     /wl/apps/
@@ -102,7 +103,6 @@ const getAllCustomHostsHandler = factory.createHandlers(async (c) => {
                   "androidDeploymentDetails.versionName": 1,
                   "androidDeploymentDetails.playStore.versionName": 1,
                   "iosDeploymentDetails.versionName": 1,
-                  "iosDeploymentDetails.isUnderReview": 1,
                   "iosDeploymentDetails.appStore.versionName": 1,
                   "iosDeploymentDetails.appStore.status": 1,
                 },
@@ -146,8 +146,10 @@ const getAllCustomHostsHandler = factory.createHandlers(async (c) => {
                 else: null,
               },
             },
-            iosUnderReview:
-              "$deploymentDetails.iosDeploymentDetails.isUnderReview",
+            iosReviewVersions: { $ifNull: ["$storeReviewVersions.ios", []] },
+            androidReviewVersions: {
+              $ifNull: ["$storeReviewVersions.android", []],
+            },
           },
         },
       ])
