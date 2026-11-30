@@ -23,6 +23,7 @@ import metadataRouter from "./routers/metadataRouter";
 import outputRouter from "./routers/outputRouter";
 import releaseRouter from "./routers/releaseRouter";
 import sseRouter from "./routers/sse";
+import storeReviewRouter from "./routers/storeReviewRouter";
 import userManagementRouter from "./routers/userManagementRouter";
 
 const app = new Hono().basePath("/wl");
@@ -68,6 +69,8 @@ Mongo.connect().then(() => {
     authorizeMiddleware,
   );
   app.use("/ios-review/*", authenticationMiddleware, authorizeMiddleware);
+  app.use("/store-review", authenticationMiddleware, authorizeMiddleware);
+  app.use("/store-review/*", authenticationMiddleware, authorizeMiddleware);
   // forms auth was previously commented out — every /wl/forms route
   // (list, counts, form details, live-apps) was publicly accessible.
   // both patterns needed: "/forms" for the exact list route, "/forms/*"
@@ -130,6 +133,7 @@ Mongo.connect().then(() => {
   app.route("/forms", appFormsRouter);
   app.route("/deployment-requests", deploymentRequestRouter);
   app.route("/ios-review", iosReviewRouter);
+  app.route("/store-review", storeReviewRouter);
   app.route("/machine-health", machineHealthRouter);
 
   app.use(prettyJSON());

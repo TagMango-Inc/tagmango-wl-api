@@ -9,6 +9,7 @@ import {
   CLEANUP_DEPLOYMENT_FOLDERS_CRON,
   CLEANUP_DEPLOYMENT_REQUESTS_CRON,
   DEPLOYMENT_REQUEST_RETENTION_DAYS,
+  STORE_REVIEW_STALE_CRON,
   UPDATE_ANDROID_PLAY_STORE_STATUS_CRON,
   UPDATE_IOS_REVIEW_STATUS_CRON,
   UPDATE_PRE_REQ_CRON,
@@ -18,6 +19,12 @@ import { getEnterpriseHosts } from "../utils/enterpriseHostsCache";
 import { cleanupDeploymentFolders } from "./cleanup-deployment-folders";
 import { updatePlayStoreStatus } from "./play-store-status";
 import { scheduleRemoveBundles } from "./remove-bundle";
+import {
+  fetchIosLiveVersion,
+  removeLiveReviewVersions,
+  sweepStoreReviewVersions,
+} from "../utils/storeReview";
+import { reportStaleStoreReviewFlags } from "./store-review-stale";
 
 const execAsync = util.promisify(exec);
 
@@ -56,21 +63,34 @@ if (!isPrimaryInstance) {
     // Store version already matches the global AppZap target and is live; a
     // target version still in review keeps being checked until it goes live.
     // When the target is unknown, check them all.
+    // Hosts with an iOS version still in store review are checked even at
+    // the target, until that version goes live (see utils/storeReview).
     const { activeIds } = await getEnterpriseHosts();
+    const inReviewHosts = await sweepStoreReviewVersions("ios").catch(
+      (error) => {
+        console.error("store-review: ios sweep failed:", error.message);
+        return [];
+      },
+    );
 
     const allMetadatas = await Mongo.metadata
       .find({
         host: { $in: activeIds },
         "iosDeploymentDetails.appleId": { $type: "string", $ne: "" },
         ...(latestAvailableVersionName && {
-          $nor: [
+          $or: [
             {
-              "iosDeploymentDetails.appStore.versionName":
-                latestAvailableVersionName,
-              "iosDeploymentDetails.appStore.status": {
-                $in: ["READY_FOR_SALE", "READY_FOR_DISTRIBUTION"],
-              },
+              $nor: [
+                {
+                  "iosDeploymentDetails.appStore.versionName":
+                    latestAvailableVersionName,
+                  "iosDeploymentDetails.appStore.status": {
+                    $in: ["READY_FOR_SALE", "READY_FOR_DISTRIBUTION"],
+                  },
+                },
+              ],
             },
+            { host: { $in: inReviewHosts } },
           ],
         }),
       })
@@ -152,6 +172,17 @@ if (!isPrimaryInstance) {
           const isLive =
             appVersionState === "READY_FOR_SALE" ||
             appVersionState === "READY_FOR_DISTRIBUTION";
+
+          if (isLive) {
+            await removeLiveReviewVersions(metadata.host, "ios", appVersion);
+          } else if (inReviewHosts.some((h) => h.equals(metadata.host))) {
+            // the newest version isn't live: a flagged version may still have
+            // gone live before it (see fetchIosLiveVersion)
+            const liveVersion = await fetchIosLiveVersion(appleId, token);
+            if (liveVersion) {
+              await removeLiveReviewVersions(metadata.host, "ios", liveVersion);
+            }
+          }
 
           if (
             latestAvailableVersionName &&
@@ -401,6 +432,8 @@ if (!isPrimaryInstance) {
   // cron to update android play store status from Google Play
   // (google-play-scraper, see ./play-store-status.ts)
   cron.schedule(UPDATE_ANDROID_PLAY_STORE_STATUS_CRON, updatePlayStoreStatus);
+
+  cron.schedule(STORE_REVIEW_STALE_CRON, reportStaleStoreReviewFlags);
 
   // Cron to cleanup completed deployment requests older than 7 days
   cron.schedule(CLEANUP_DEPLOYMENT_REQUESTS_CRON, async () => {

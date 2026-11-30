@@ -57,7 +57,6 @@ const updateIosDeploymentDetailsSchema = z.object({
   bundleId: z.string(),
   versionName: z.string(),
   buildNumber: z.number(),
-  isUnderReview: z.boolean(),
   appleId: z.string(),
 });
 const updateIosStoreMetadataSchema = z.custom<IIosStoreSettings>();
