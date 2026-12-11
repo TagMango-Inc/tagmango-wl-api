@@ -374,10 +374,19 @@ const purgeTrashNow = () =>
           const workspaceDir = `${customhostDeploymentDir}/${workspaceFolder}`;
           const customHostAppDir = `${workspaceDir}/${githubrepo}`;
 
-          // Check if pre-built Detox app exists for this version
+          // Pre-built Detox app for this version (both platforms: Android
+          // screenshots come from this iOS build too). Only for the release
+          // branch: a per-app branch override builds other code. A full build
+          // of the release branch below fills it when missing; after new
+          // commits on v/<version>, delete builds/detox/<version> to refresh.
+          const detoxCacheDir = path.resolve(
+            `builds/detox/${releaseDetails.versionName}`,
+          );
           const preBuiltDetoxAppPath = `builds/detox/${releaseDetails.versionName}/TagMango.app`;
+          const isReleaseBranch =
+            appBranch === `v/${releaseDetails.versionName}`;
           const isPreBuiltDetoxAppAvailable =
-            fs.existsSync(preBuiltDetoxAppPath);
+            isReleaseBranch && fs.existsSync(preBuiltDetoxAppPath);
 
           if (isPreBuiltDetoxAppAvailable) {
             logger.info(
@@ -385,7 +394,9 @@ const purgeTrashNow = () =>
             );
           } else {
             logger.info(
-              "Pre-built Detox app not found, will build from scratch",
+              isReleaseBranch
+                ? "Pre-built Detox app not found, will build from scratch"
+                : `Pre-built Detox app not used for ${appBranch}, will build from scratch`,
             );
           }
 
@@ -511,7 +522,18 @@ const purgeTrashNow = () =>
                           `echo "Installing pods"`,
                           `source ~/.zshrc && bundle exec "NO_FLIPPER=1 pod install --project-directory=ios"`,
                           `echo "Building app for e2e testing"`,
-                          `detox build --configuration ios.sim.release | xcbeautify`,
+                          // xcbeautify's status hides xcodebuild's: keep the
+                          // build's own status for the cache step below
+                          `{ detox build --configuration ios.sim.release | xcbeautify; detoxBuildStatus=$pipestatus[1]; }`,
+                          // cache before --rename stamps this host's name in.
+                          // Release branch only; never fails the deployment.
+                          ...(isReleaseBranch
+                            ? [
+                                // the outer braces keep "|| echo" from also
+                                // catching failures earlier in the && chain
+                                `{ { [ "$detoxBuildStatus" = 0 ] && node ${path.resolve("scripts/cache-detox-app.js")} ios/build/Build/Products/Release-iphonesimulator/TagMango.app ${detoxCacheDir} ${deploymentId}; } || echo "[detox-cache] skipped: detox build exited $detoxBuildStatus"; }`,
+                              ]
+                            : []),
                           `echo "Removing artifacts"`,
                           `rm -rf artifacts`,
                           `echo "Renaming app"`,
