@@ -160,15 +160,6 @@ const buildDetox = async () => {
       throw new Error(`Built app not found at ${builtAppPath}`);
     }
 
-    // .sha: the commit the app was built from. The worker only reuses the
-    // app while .sha is the head of v/<versionName>. Removed first so a
-    // half-copied app is never taken as fresh.
-    const shaPath = path.join(detoxBuildDir, ".sha");
-    const builtSha = execSync(`git -C "${buildProjectDir}" rev-parse HEAD`, {
-      encoding: "utf8",
-    }).trim();
-    fs.rmSync(shaPath, { force: true });
-
     // Remove existing cached app if present
     if (fs.existsSync(destAppPath)) {
       fs.rmSync(destAppPath, { recursive: true, force: true });
@@ -178,8 +169,6 @@ const buildDetox = async () => {
     if (!execute(`cp -r "${builtAppPath}" "${destAppPath}"`)) {
       throw new Error("Failed to copy built app to cache directory");
     }
-    fs.writeFileSync(shaPath, `${builtSha}\n`);
-    console.log(`🔖 Built from ${builtSha}`);
 
     // Step 8: Cleanup build project directory
     console.log("\n🧹 Step 8: Cleaning up build project directory...");
