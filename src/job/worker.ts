@@ -49,6 +49,7 @@ import {
   screenshotsReady,
   uploadedHashField,
 } from "./screenshotUploads";
+import { detoxCacheStatus } from "./detoxCache";
 import { createTaskPerf, diskFreeGb, instrumentCommands } from "./taskPerf";
 import {
   DEPLOYMENT_TRASH,
@@ -374,10 +375,22 @@ const purgeTrashNow = () =>
           const workspaceDir = `${customhostDeploymentDir}/${workspaceFolder}`;
           const customHostAppDir = `${workspaceDir}/${githubrepo}`;
 
-          // Check if pre-built Detox app exists for this version
+          // Pre-built Detox app for this version: builds/detox/<version>/
+          // holds TagMango.app and .sha, the TagMangoApp commit it was built
+          // from. Only used for the release branch, and only while .sha is
+          // still the branch head: new commits on v/<version> make it stale.
+          // A full build of the release branch below refreshes the cache.
+          const detoxCacheDir = path.resolve(
+            `builds/detox/${releaseDetails.versionName}`,
+          );
           const preBuiltDetoxAppPath = `builds/detox/${releaseDetails.versionName}/TagMango.app`;
-          const isPreBuiltDetoxAppAvailable =
-            fs.existsSync(preBuiltDetoxAppPath);
+          const isReleaseBranch =
+            appBranch === `v/${releaseDetails.versionName}`;
+          // both platforms: Android screenshots come from this iOS build too
+          const preBuiltDetoxAppStatus = isReleaseBranch
+            ? await detoxCacheStatus(detoxCacheDir, appBranch)
+            : "not used for this branch";
+          const isPreBuiltDetoxAppAvailable = preBuiltDetoxAppStatus === "fresh";
 
           if (isPreBuiltDetoxAppAvailable) {
             logger.info(
@@ -385,7 +398,7 @@ const purgeTrashNow = () =>
             );
           } else {
             logger.info(
-              "Pre-built Detox app not found, will build from scratch",
+              `Pre-built Detox app not used (${preBuiltDetoxAppStatus}), will build from scratch`,
             );
           }
 
@@ -511,7 +524,18 @@ const purgeTrashNow = () =>
                           `echo "Installing pods"`,
                           `source ~/.zshrc && bundle exec "NO_FLIPPER=1 pod install --project-directory=ios"`,
                           `echo "Building app for e2e testing"`,
-                          `detox build --configuration ios.sim.release | xcbeautify`,
+                          // xcbeautify's status hides xcodebuild's: keep the
+                          // build's own status for the cache step below
+                          `{ detox build --configuration ios.sim.release | xcbeautify; detoxBuildStatus=$pipestatus[1]; }`,
+                          // cache before --rename stamps this host's name in.
+                          // Release branch only; never fails the deployment.
+                          ...(isReleaseBranch
+                            ? [
+                                // the outer braces keep "|| echo" from also
+                                // catching failures earlier in the && chain
+                                `{ { [ "$detoxBuildStatus" = 0 ] && node ${path.resolve("scripts/cache-detox-app.js")} ios/build/Build/Products/Release-iphonesimulator/TagMango.app ${detoxCacheDir} "$(git rev-parse HEAD)" ${deploymentId}; } || echo "[detox-cache] skipped: detox build exited $detoxBuildStatus"; }`,
+                              ]
+                            : []),
                           `echo "Removing artifacts"`,
                           `rm -rf artifacts`,
                           `echo "Renaming app"`,
