@@ -47,6 +47,17 @@ export const StatusValues = Object.values(Status);
 
 export type Status = (typeof Status)[keyof typeof Status];
 
+export type RefreshSession = {
+  sid: string;
+  /** sha256 of the session's current refresh token */
+  hash: string;
+  /** sha256 of the token it replaced, honoured for a short grace window */
+  prevHash?: string;
+  rotatedAt?: Date;
+  createdAt: Date;
+  lastUsedAt: Date;
+};
+
 export interface IAdminUser {
   approved: boolean;
   email: string;
@@ -56,8 +67,10 @@ export interface IAdminUser {
   customhostDashboardAccess: {
     role: string;
     isRestricted: boolean;
-    /** sha256 of the currently-valid refresh token (rotated on refresh) */
+    /** legacy single-session hash; migrated into refreshSessions on refresh */
     refreshTokenHash?: string;
+    /** one entry per logged-in browser/device (see utils/authTokens.ts) */
+    refreshSessions?: RefreshSession[];
   };
   createdAt: Date;
   updatedAt: Date;

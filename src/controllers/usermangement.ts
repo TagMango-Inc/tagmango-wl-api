@@ -257,10 +257,11 @@ const updateDashboardUserPassword = factory.createHandlers(
         );
       }
 
-      const { token, refreshToken } = await issueTokenPair({
-        _id: updatedUser._id,
-        email: updatedUser.email,
-      });
+      // a password change signs out every other browser/device
+      const { token, refreshToken } = await issueTokenPair(
+        { _id: updatedUser._id, email: updatedUser.email },
+        { revokeOthers: true },
+      );
 
       return c.json(
         {

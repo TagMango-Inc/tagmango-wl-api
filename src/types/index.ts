@@ -20,7 +20,10 @@ export type JWTPayloadType = {
   exp: number;
   /** present ("refresh") only on refresh tokens — access tokens omit it */
   type?: "refresh";
+  /** refresh-session id (refresh tokens only; absent on pre-multi-session tokens) */
+  sid?: string;
 };
+
 
 export type BuildConfigType = {
   name: string;
