@@ -144,7 +144,8 @@ const buildDetox = async () => {
     console.log("\n🔨 Step 6: Building Detox app...");
     if (
       !execute(
-        `cd "${buildProjectDir}" && detox build --configuration ios.sim.release | xcbeautify`,
+        // pipefail: without it xcbeautify's status hides a failed build
+        `cd "${buildProjectDir}" && setopt pipefail && detox build --configuration ios.sim.release | xcbeautify`,
       )
     ) {
       throw new Error("Failed to build Detox app");
