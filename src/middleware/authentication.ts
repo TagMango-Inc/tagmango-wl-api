@@ -21,6 +21,10 @@ const authenticationMiddleware = factory.createMiddleware(async (c, next) => {
     const token = authorizationHeader.split(" ")[1];
     const secret = process.env.JWT_SECRET as string;
     const payload: JWTPayloadType = await verify(token, secret);
+    // refresh tokens are only good for POST /auth/refresh, never as bearer
+    if (payload.type === "refresh") {
+      return c.json({ message: "unauthorized access" }, Response.UNAUTHORIZED);
+    }
     const user = await Mongo.user.findOne(
       {
         _id: new ObjectId(payload.id),

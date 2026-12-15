@@ -10,7 +10,7 @@ import { zValidator } from '@hono/zod-validator';
 
 import Mongo from '../../src/database';
 import { JWTPayloadType } from '../../src/types';
-import { hashRefreshToken, issueTokenPair } from '../utils/authTokens';
+import { issueTokenPair, rotateRefreshToken } from '../utils/authTokens';
 import { Response } from '../utils/statuscode';
 import { loginDataSchema } from '../validations/authentication';
 
@@ -19,7 +19,9 @@ const router = new Hono();
 /**
  * POST /wl/auth/refresh
  * Exchange a valid refresh token for a new access + refresh pair.
- * Refresh tokens are rotated (single-use) and revocable via the stored hash.
+ * Refresh tokens are rotated (single-use) per session and revocable via the
+ * stored hashes. `result.refreshToken` is null inside the rotation grace
+ * window — the client keeps the refresh token it already has.
  */
 router.post(
   "/refresh",
@@ -46,22 +48,21 @@ router.post(
           "customhostDashboardAccess.isRestricted": { $ne: true },
         },
         {
-          projection: {
-            email: 1,
-            "customhostDashboardAccess.refreshTokenHash": 1,
-          },
+          projection: { email: 1 },
         },
       );
-
-      if (
-        !user ||
-        user.customhostDashboardAccess?.refreshTokenHash !==
-          hashRefreshToken(refreshToken)
-      ) {
+      if (!user) {
         return c.json({ message: "unauthorized access" }, Response.UNAUTHORIZED);
       }
 
-      const pair = await issueTokenPair({ _id: user._id, email: user.email });
+      const pair = await rotateRefreshToken(
+        { _id: user._id, email: user.email },
+        payload,
+        refreshToken,
+      );
+      if (!pair) {
+        return c.json({ message: "unauthorized access" }, Response.UNAUTHORIZED);
+      }
 
       return c.json(
         { message: "Token refreshed", result: pair },
