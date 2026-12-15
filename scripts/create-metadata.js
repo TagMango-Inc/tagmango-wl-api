@@ -2,6 +2,7 @@ const fs = require("fs-extra");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const https = require("https");
 const path = require("path");
+const sharp = require("sharp");
 
 const uri = process.env.MONGO_URI;
 
@@ -158,6 +159,46 @@ const downloadBuffer = async (url) => {
   });
 };
 
+// App Store Connect rejects a screenshot with an alpha channel (SPEC_MISMATCH,
+// then "Failed verification of all screenshots uploaded"). iOS 27 simulators
+// save RGBA PNGs whose rounded screen corners are transparent. Each
+// transparent pixel is filled with the colour just inside its corner, so the
+// screenshot comes out square-cornered on light and dark screens alike.
+// Images without an alpha channel are written unchanged.
+const CORNER_SAMPLE_INSET = 48; // px, past the ~32px corner radius
+
+const withoutAlpha = async (buffer) => {
+  const { hasAlpha } = await sharp(buffer).metadata();
+  if (!hasAlpha) return buffer;
+
+  const { data, info } = await sharp(buffer)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  const inset = Math.min(CORNER_SAMPLE_INSET, width - 1, height - 1);
+  const cornerColour = (x, y) => {
+    const sx = x < width / 2 ? inset : width - 1 - inset;
+    const sy = y < height / 2 ? inset : height - 1 - inset;
+    const i = (sy * width + sx) * 4;
+    return [data[i], data[i + 1], data[i + 2]];
+  };
+
+  const rgb = Buffer.alloc(width * height * 3);
+  for (let p = 0; p < width * height; p++) {
+    const alpha = data[p * 4 + 3] / 255;
+    const background =
+      alpha < 1 ? cornerColour(p % width, Math.floor(p / width)) : null;
+    for (let c = 0; c < 3; c++) {
+      const value = data[p * 4 + c];
+      rgb[p * 3 + c] = background
+        ? Math.round(value * alpha + background[c] * (1 - alpha))
+        : value;
+    }
+  }
+  return sharp(rgb, { raw: { width, height, channels: 3 } }).png().toBuffer();
+};
+
 // Downloads an image and writes it as `${outputPathWithoutExtension}.{png,jpg}`,
 // picking the extension from the downloaded bytes. Returns the written path.
 const downloadImage = async (url, outputPathWithoutExtension) => {
@@ -172,7 +213,7 @@ const downloadImage = async (url, outputPathWithoutExtension) => {
 
   const outputPath = `${outputPathWithoutExtension}.${extension}`;
   await fs.ensureDir(path.dirname(outputPath));
-  await writeFile(outputPath, buffer);
+  await writeFile(outputPath, await withoutAlpha(buffer));
   return outputPath;
 };
 
