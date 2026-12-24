@@ -1,4 +1,4 @@
-import gplay from "google-play-scraper";
+import type gplayModule from "google-play-scraper";
 
 import {
   PLAY_STORE_MAX_SKIPPED_RUNS,
@@ -30,6 +30,25 @@ import { removeLiveReviewVersions } from "../utils/storeReview";
  * a clean run). Other errors are retried once after a short pause; three
  * failures in a row (usually our own network) end the current run only.
  */
+
+// google-play-scraper is ESM-only. With "module": "CommonJS", tsc turns a
+// plain import() into require(), which Node < 20.19 rejects with
+// ERR_REQUIRE_ESM at load time and takes the whole cron process down (prod
+// pm2 runs Node 20.11). new Function keeps a real dynamic import.
+const importEsm = new Function("specifier", "return import(specifier)") as (
+  specifier: string,
+) => Promise<{ default: typeof gplayModule }>;
+let gplayPromise: Promise<typeof gplayModule> | null = null;
+const loadGplay = () => {
+  gplayPromise ??= importEsm("google-play-scraper").then(
+    (m) => m.default,
+    (error) => {
+      gplayPromise = null; // retry on the next call
+      throw error;
+    },
+  );
+  return gplayPromise;
+};
 
 const randomDelay = (min = 3000, max = 6000) =>
   new Promise((resolve) =>
@@ -92,6 +111,7 @@ const fetchApp = async (appId: string): Promise<Fetched> => {
       country: "in",
       requestOptions: { retry: { limit: 0 }, timeout: { request: 30000 } },
     };
+    const gplay = await loadGplay();
     const app = await gplay.app(options);
     return {
       kind: "app",
